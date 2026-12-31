@@ -15,7 +15,7 @@ const ATTEMPT_MODE_LABEL: Record<ExamAttempt['mode'], string> = {
 };
 
 export function ProgressParentView() {
-  const { view } = useApp();
+  const { view, launchExam } = useApp();
   const [parentView, setParentView] = useState(false);
   const [reviewAttempt, setReviewAttempt] = useState<ExamAttempt | null>(null);
 
@@ -159,10 +159,23 @@ export function ProgressParentView() {
               </p>
             ) : (
               <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                {completedAttempts.map((m) => (
+                {completedAttempts.map((m) => {
+                  const maxQ = Math.max(0, ...m.questions.map((q) => q.number));
+                  const remStart = maxQ + 1;
+                  const remCount = pack.totalQuestions - maxQ;
+                  const showTryRemaining =
+                    m.mode === 'baseline_sample' &&
+                    remCount > 0 &&
+                    !completedAttempts.some(
+                      (other) =>
+                        other.year === m.year &&
+                        other.questionNumbers.includes(remStart) &&
+                        other.questionNumbers.includes(pack.totalQuestions),
+                    );
+                  return (
                   <div
                     key={m.id}
-                    className="px-4 py-3 flex items-center justify-between gap-3 text-xs"
+                    className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
                   >
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
@@ -180,10 +193,27 @@ export function ProgressParentView() {
                           : ''}
                       </p>
                     </div>
-                    <div className="flex items-center gap-3 shrink-0">
-                      <span className="tabular-nums-mono text-base font-semibold">
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <span className="tabular-nums-mono text-base font-semibold mr-1">
                         {m.score ?? 0}/{m.maxScore ?? m.questions.length}
                       </span>
+                      {showTryRemaining && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            launchExam({
+                              year: m.year,
+                              mode: 'free_practice',
+                              startQ: remStart,
+                              endQ: pack.totalQuestions,
+                              title: `${m.year} Remaining Questions (Q${remStart}-Q${pack.totalQuestions})`,
+                            })
+                          }
+                          className="inline-flex items-center gap-1 rounded-md border border-indigo-200 dark:border-indigo-500/40 bg-indigo-50 dark:bg-indigo-950/40 px-2.5 py-1.5 text-[11px] font-medium text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50"
+                        >
+                          Try Q{remStart}-Q{pack.totalQuestions} ({remCount} Qs)
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => setReviewAttempt(m)}
@@ -194,7 +224,8 @@ export function ProgressParentView() {
                       </button>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </section>

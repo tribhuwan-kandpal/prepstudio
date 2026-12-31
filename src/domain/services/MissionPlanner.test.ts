@@ -136,6 +136,54 @@ describe('MissionPlanner', () => {
     expect(plan.items.some((i) => i.kind === 'taper_warmup')).toBe(true);
   });
 
+  it('plans full 25 questions for standard baseline sample', () => {
+    const plan = planToday({
+      today: '2027-01-04', // Monday, > 10 days out
+      examDate,
+      pack: amc82027Pack,
+      progress: emptyProgress(),
+      mode: 'standard',
+      restDays: [0],
+    });
+
+    const baseline = plan.items.find((i) => i.kind === 'baseline');
+    expect(baseline?.launchTarget?.startQ).toBe(1);
+    expect(baseline?.launchTarget?.endQ).toBe(25);
+  });
+
+  it('preserves Phase 1 completion for an already-submitted 18-question 2022 baseline', () => {
+    const plan = planToday({
+      today: '2027-01-04',
+      examDate,
+      pack: amc82027Pack,
+      progress: {
+        ...emptyProgress(),
+        attempts: [
+          {
+            id: 'old-baseline-18',
+            packId: amc82027Pack.id,
+            year: 2022,
+            mode: 'baseline_sample',
+            status: 'completed',
+            title: '2022 Baseline Sample (Q1-Q18)',
+            questionNumbers: Array.from({ length: 18 }, (_, i) => i + 1),
+            isUntimed: true,
+            timer: createTimer(0),
+            questions: [],
+            createdAt: '2027-01-01T00:00:00Z',
+            completedDate: '2027-01-01',
+            score: 12,
+            maxScore: 18,
+          },
+        ],
+      },
+      mode: 'standard',
+      restDays: [0],
+    });
+
+    expect(plan.phase).toBe('repair');
+  });
+
   it('respects weekly rest days when outside taper window', () => {
     // 2027-01-03 is a Sunday (dayOfWeek = 0)
     const plan = planToday({

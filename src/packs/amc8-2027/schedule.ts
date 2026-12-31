@@ -14,7 +14,7 @@ export const AMC8_CONTESTS: readonly ContestMetadata[] = AMC8_ALLOWED_YEARS.map(
   durationMinutes: 40,
   notes:
     year === 2022
-      ? 'Recommended untimed baseline sample (Q1–Q18).'
+      ? 'Recommended untimed baseline paper (all 25 questions).'
       : year === 2023
         ? 'Great pool for Q11–Q18 pacing sprints.'
         : year === 2024
@@ -73,7 +73,7 @@ export const AMC8_BENCHMARKS: readonly TargetBenchmark[] = [
 export const AMC8_SCHEDULE: PackScheduleConfig = {
   baselineYear: 2022,
   baselineStartQ: 1,
-  baselineEndQ: 18,
+  baselineEndQ: 25,
   repairMockYear: 2024,
   precisionMockYear: 2025,
   dressRehearsalMockYear: 2026,
@@ -83,7 +83,7 @@ export const AMC8_SCHEDULE: PackScheduleConfig = {
   pacingSprintEndQ: 18,
   taperWarmupYear: 2019,
   taperWarmupStartQ: 1,
-  taperWarmupEndQ: 8,
+  taperWarmupEndQ: 5,
   taperWarmupCount: 5,
   accuracySprintYear: 2020,
   accuracySprintStartQ: 1,

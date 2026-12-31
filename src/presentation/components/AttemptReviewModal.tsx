@@ -18,7 +18,7 @@ interface AttemptReviewModalProps {
 }
 
 export function AttemptReviewModal({ attempt, onClose }: AttemptReviewModalProps) {
-  const { view, openMistakeLogger } = useApp();
+  const { view, openMistakeLogger, launchExam } = useApp();
 
   if (!attempt) {
     return null;
@@ -35,6 +35,24 @@ export function AttemptReviewModal({ attempt, onClose }: AttemptReviewModalProps
   const incorrectCount = liveAttempt.questions.filter((q) => q.outcome === 'incorrect').length;
   const blankCount = liveAttempt.questions.filter((q) => q.outcome === 'blank').length;
   const pauseCount = liveAttempt.timer.pauseCount ?? 0;
+
+  const maxQuestionNum = Math.max(0, ...liveAttempt.questions.map((q) => q.number));
+  const remainingStartQ = maxQuestionNum + 1;
+  const remainingCount = view.pack.totalQuestions - maxQuestionNum;
+  const hasRemainingDone =
+    remainingCount > 0 &&
+    view.progress.attempts.some(
+      (a) =>
+        a.packId === liveAttempt.packId &&
+        a.year === liveAttempt.year &&
+        a.status === 'completed' &&
+        a.questionNumbers.includes(remainingStartQ) &&
+        a.questionNumbers.includes(view.pack.totalQuestions),
+    );
+  const canTryRemaining =
+    liveAttempt.mode === 'baseline_sample' &&
+    remainingCount > 0 &&
+    !hasRemainingDone;
 
   return (
     <div
@@ -168,6 +186,31 @@ export function AttemptReviewModal({ attempt, onClose }: AttemptReviewModalProps
             );
           })}
         </div>
+
+        {canTryRemaining && (
+          <div className="px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              Your submitted Q1-Q{maxQuestionNum} score stays saved as-is. Want to try the remaining{' '}
+              {remainingCount} questions from this paper?
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                launchExam({
+                  year: liveAttempt.year,
+                  mode: 'free_practice',
+                  startQ: remainingStartQ,
+                  endQ: view.pack.totalQuestions,
+                  title: `${liveAttempt.year} Remaining Questions (Q${remainingStartQ}-Q${view.pack.totalQuestions})`,
+                });
+              }}
+              className="rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 px-3.5 py-2 text-xs font-medium hover:bg-slate-800 dark:hover:bg-white shrink-0"
+            >
+              Try Remaining Q{remainingStartQ}-Q{view.pack.totalQuestions} ({remainingCount} Qs)
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

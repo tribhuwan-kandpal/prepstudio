@@ -389,10 +389,10 @@ export function planToday(input: PlanTodayInput): DailyMissionPlan {
       items.push({
         id: 'mission-baseline-sample',
         kind: 'baseline',
-        title: `Untimed ${schedule.baselineYear} Baseline (Q${schedule.baselineStartQ}–Q${schedule.baselineEndQ})`,
+        title: `Untimed ${schedule.baselineYear} Baseline (Q${schedule.baselineStartQ}-Q${schedule.baselineEndQ})`,
         description:
-          'No timer. Check which algebra and math ideas come back fast, then log any misses in 15 seconds.',
-        estimatedMinutes: 30,
+          'No timer. Solve all 25 questions to see which topics come back fast, then log any misses in 15 seconds.',
+        estimatedMinutes: 40,
         actionLabel: 'Start Baseline',
         actionType: 'launch_exam',
         launchTarget: {
@@ -400,18 +400,18 @@ export function planToday(input: PlanTodayInput): DailyMissionPlan {
           mode: 'baseline_sample',
           startQ: schedule.baselineStartQ,
           endQ: schedule.baselineEndQ,
-          title: `${schedule.baselineYear} Baseline Sample (Q${schedule.baselineStartQ}–Q${schedule.baselineEndQ})`,
+          title: `${schedule.baselineYear} Baseline Sample (Q${schedule.baselineStartQ}-Q${schedule.baselineEndQ})`,
         },
         fallbackUrl: pack.linkBuilder.getContestArchiveHubUrl(),
-        badge: 'Untimed',
+        badge: `${schedule.baselineEndQ - schedule.baselineStartQ + 1} Qs · Untimed`,
       });
     } else {
       items.push({
         id: 'mission-baseline-sprint',
         kind: 'baseline',
-        title: `${schedule.baselineYear} Baseline First Half (Q1–Q10)`,
+        title: `${schedule.baselineYear} Baseline Part 1 (Q1-Q12)`,
         description:
-          'Quick 15-minute start with no timer. Save Q11-Q18 for a standard day.',
+          'Quick 15-minute start with no timer (12 of 25 Qs). Save Q13-Q25 for later.',
         estimatedMinutes: 15,
         actionLabel: 'Start Sprint',
         actionType: 'launch_exam',
@@ -419,11 +419,11 @@ export function planToday(input: PlanTodayInput): DailyMissionPlan {
           year: schedule.baselineYear,
           mode: 'baseline_sample',
           startQ: 1,
-          endQ: 10,
-          title: `${schedule.baselineYear} Baseline (Q1–Q10)`,
+          endQ: 12,
+          title: `${schedule.baselineYear} Baseline Part 1 (Q1-Q12)`,
         },
         fallbackUrl: pack.linkBuilder.getContestArchiveHubUrl(),
-        badge: 'Sprint',
+        badge: '12 of 25 Qs · Sprint',
       });
     }
     if (dueVault.length > 0) {

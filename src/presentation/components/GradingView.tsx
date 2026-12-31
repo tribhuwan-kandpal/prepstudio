@@ -25,18 +25,25 @@ export function GradingView({
     ? linkBuilder.buildAnswerKeyUrl(attempt.year)
     : linkBuilder.getContestArchiveHubUrl();
 
+  const isSubset = attempt.questions.length < view.pack.totalQuestions;
+
   const applyAnswerKey = () => {
     const cleaned = answerKeyText.toUpperCase().replace(/[^A-E]/g, '');
-    if (cleaned.length < attempt.questions.length) {
+    const maxQ = Math.max(...attempt.questions.map((q) => q.number));
+    const useFullKeyAlignment = cleaned.length >= maxQ;
+    const useSubsetAlignment = !useFullKeyAlignment && cleaned.length === attempt.questions.length;
+
+    if (!useFullKeyAlignment && !useSubsetAlignment) {
       setKeyError(
-        `Found ${cleaned.length} letters (A–E). Need ${attempt.questions.length} letters to auto-grade this set.`,
+        isSubset
+          ? `Found ${cleaned.length} letters (A-E). Paste either the full ${view.pack.totalQuestions}-letter AoPS key or exactly ${attempt.questions.length} letters for this set.`
+          : `Found ${cleaned.length} letters (A-E). Need ${attempt.questions.length} letters to auto-grade this set.`,
       );
       return;
     }
     setKeyError(null);
-    const nextQuestions = attempt.questions.map((q) => {
-      const idx = q.number - 1;
-      const expected = cleaned[idx] ?? cleaned[attempt.questions.indexOf(q)];
+    const nextQuestions = attempt.questions.map((q, index) => {
+      const expected = useFullKeyAlignment ? cleaned[q.number - 1] : cleaned[index];
       let outcome: QuestionOutcome;
       if (q.selectedChoice === null) {
         outcome = 'blank';
@@ -128,7 +135,9 @@ export function GradingView({
               htmlFor="answer-key-input"
               className="block text-xs font-medium text-slate-700 dark:text-slate-300"
             >
-              Paste the official answer key letters ({attempt.questions.length} letters, spaces ignored)
+              {isSubset
+                ? `Paste the full ${view.pack.totalQuestions}-letter AoPS answer key (or just ${attempt.questions.length} letters for this set; spaces ignored)`
+                : `Paste the official answer key letters (${attempt.questions.length} letters, spaces ignored)`}
             </label>
             <input
               id="answer-key-input"
