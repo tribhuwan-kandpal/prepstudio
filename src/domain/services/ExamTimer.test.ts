@@ -27,8 +27,12 @@ describe('ExamTimer (wall-clock timestamps)', () => {
     // Pause at +12 min
     timer = pauseTimer(timer, t0 + 12 * 60_000);
     expect(timer.status).toBe('paused');
+    expect(timer.pauseCount).toBe(1);
     expect(getElapsedMs(timer, t0 + 25 * 60_000)).toBe(12 * 60_000);
     expect(getRemainingMs(timer, t0 + 25 * 60_000)).toBe(28 * 60_000);
+
+    // Pausing again while already paused does not increment pauseCount.
+    expect(pauseTimer(timer, t0 + 15 * 60_000).pauseCount).toBe(1);
 
     // Resume after 10 min pause (at +22 min wall time)
     timer = resumeTimer(timer, t0 + 22 * 60_000);
@@ -48,6 +52,7 @@ describe('ExamTimer (wall-clock timestamps)', () => {
     // Expired timer never silently restarts on resume or start.
     expect(resumeTimer(timer, t0 + 55 * 60_000).status).toBe('expired');
     expect(startTimer(timer, t0 + 55 * 60_000).status).toBe('expired');
+    expect(pauseTimer(timer, t0 + 55 * 60_000).pauseCount).toBe(1);
   });
 
   it('never restarts a completed timer', () => {

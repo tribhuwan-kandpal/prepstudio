@@ -10,6 +10,7 @@ export function createTimer(durationMs: number): TimerState {
     pausedAtMs: null,
     endedAtMs: null,
     status: 'idle',
+    pauseCount: 0,
   };
 }
 
@@ -81,6 +82,7 @@ export function pauseTimer(timer: TimerState, nowMs: number): TimerState {
     ...synced,
     pausedAtMs: nowMs,
     status: 'paused',
+    pauseCount: (synced.pauseCount ?? 0) + 1,
   };
 }
 

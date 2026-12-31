@@ -52,7 +52,6 @@ export function GradingView({
       answerKeyInput: cleaned,
       questions: nextQuestions,
     };
-    container.completeAttempt.saveDraft(nextAttempt);
     onUpdateAttempt(nextAttempt);
   };
 
@@ -61,11 +60,13 @@ export function GradingView({
       q.number === qNumber ? { ...q, outcome } : q,
     );
     const nextAttempt: ExamAttempt = { ...attempt, questions: nextQuestions };
-    container.completeAttempt.saveDraft(nextAttempt);
     onUpdateAttempt(nextAttempt);
   };
 
   const finishAttempt = () => {
+    if (gradedCount < attempt.questions.length) {
+      return;
+    }
     container.completeAttempt.execute(attempt);
     refresh();
     onCompleted();
@@ -134,8 +135,10 @@ export function GradingView({
               type="text"
               value={answerKeyText}
               onChange={(e) => {
-                setAnswerKeyText(e.target.value);
+                const value = e.target.value;
+                setAnswerKeyText(value);
                 setKeyError(null);
+                onUpdateAttempt({ ...attempt, answerKeyInput: value });
               }}
               placeholder="e.g., ABCDEABCDE..."
               className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-2 text-sm tabular-nums-mono uppercase tracking-widest focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -336,21 +339,42 @@ export function GradingView({
       </section>
 
       {/* Actions */}
-      <div className="flex items-center justify-between gap-3 pt-2">
-        <button
-          type="button"
-          onClick={onBackToCockpit}
-          className="rounded-lg border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
-        >
-          Back to Sheet
-        </button>
-        <button
-          type="button"
-          onClick={finishAttempt}
-          className="rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 px-5 py-2.5 text-xs font-medium hover:bg-slate-800 dark:hover:bg-white"
-        >
-          Save Score &amp; Finish
-        </button>
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="space-y-0.5">
+          {gradedCount < attempt.questions.length ? (
+            <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
+              Grade {attempt.questions.length - gradedCount} remaining question
+              {attempt.questions.length - gradedCount === 1 ? '' : 's'} above (paste the AoPS
+              Answer Key or tap Correct / Incorrect) before submitting.
+            </p>
+          ) : (
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              Submitting locks your answers and score as read-only. You can still review them
+              anytime in Progress.
+            </p>
+          )}
+        </div>
+        <div className="flex items-center justify-end gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={onBackToCockpit}
+            className="rounded-lg border border-slate-200 dark:border-slate-700 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+          >
+            Back to Sheet
+          </button>
+          <button
+            type="button"
+            disabled={gradedCount < attempt.questions.length}
+            onClick={finishAttempt}
+            className={`rounded-lg px-5 py-2.5 text-xs font-medium transition-colors ${
+              gradedCount < attempt.questions.length
+                ? 'bg-slate-200 dark:bg-slate-800 text-slate-400 cursor-not-allowed'
+                : 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 hover:bg-slate-800 dark:hover:bg-white'
+            }`}
+          >
+            Save Score &amp; Finish
+          </button>
+        </div>
       </div>
     </div>
   );

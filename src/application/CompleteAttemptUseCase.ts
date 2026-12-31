@@ -15,10 +15,16 @@ export class CompleteAttemptUseCase {
     private readonly idGenerator: IIdGenerator,
   ) {}
 
-  /** Persists an in-progress or grading attempt snapshot (for reload safety). */
+  /**
+   * Persists an in-progress or grading attempt snapshot (for reload safety).
+   * Once an attempt is completed, its answers and score are locked and cannot be overwritten.
+   */
   saveDraft(attempt: ExamAttempt): ExamAttempt {
     const progress = this.progressRepo.load();
     const existingIdx = progress.attempts.findIndex((a) => a.id === attempt.id);
+    if (existingIdx !== -1 && progress.attempts[existingIdx].status === 'completed') {
+      return progress.attempts[existingIdx];
+    }
     const nextAttempts =
       existingIdx === -1
         ? [attempt, ...progress.attempts]
@@ -28,6 +34,20 @@ export class CompleteAttemptUseCase {
       attempts: nextAttempts,
     });
     return attempt;
+  }
+
+  /** Discards an unfinished draft attempt. Completed attempts can never be discarded. */
+  discardDraft(attemptId: string): boolean {
+    const progress = this.progressRepo.load();
+    const target = progress.attempts.find((a) => a.id === attemptId);
+    if (!target || target.status === 'completed') {
+      return false;
+    }
+    this.progressRepo.save({
+      ...progress,
+      attempts: progress.attempts.filter((a) => a.id !== attemptId),
+    });
+    return true;
   }
 
   /** Marks an attempt completed, computing score (correct + guess counts as +1). */

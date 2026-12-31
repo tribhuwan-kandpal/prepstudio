@@ -29,8 +29,13 @@ export function Layout({ children }: { children: ReactNode }) {
     formulaCardOpen,
     setFormulaCardOpen,
     isStrictMockActive,
+    activeAttempt,
     updateSettings,
   } = useApp();
+
+  const answeredInActive = activeAttempt
+    ? activeAttempt.questions.filter((q) => q.selectedChoice !== null).length
+    : 0;
 
   const { daysRemaining } = view.missionPlan;
   const countdownText =
@@ -76,6 +81,21 @@ export function Layout({ children }: { children: ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2">
+            {activeAttempt && activeTab !== 'cockpit' && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('cockpit')}
+                className="inline-flex items-center gap-1.5 rounded-md border border-indigo-200 dark:border-indigo-500/40 bg-indigo-50 dark:bg-indigo-950/40 px-2.5 py-1.5 text-xs font-medium text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition-colors whitespace-nowrap"
+              >
+                <Timer className="h-3.5 w-3.5" />
+                <span className="tabular-nums-mono">
+                  {activeAttempt.status === 'grading'
+                    ? 'Finish Grading'
+                    : `Resume (${answeredInActive}/${activeAttempt.questions.length})`}
+                </span>
+              </button>
+            )}
+
             <button
               type="button"
               disabled={isStrictMockActive}

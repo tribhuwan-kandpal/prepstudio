@@ -29,10 +29,9 @@ export function useExamCockpit(
 
   const saveAndEmit = useCallback(
     (next: ExamAttempt) => {
-      container.completeAttempt.saveDraft(next);
       onAttemptChange(next);
     },
-    [container, onAttemptChange],
+    [onAttemptChange],
   );
 
   // Wall-clock tick: derives remaining time from timestamps, never decrements counters.
@@ -76,8 +75,11 @@ export function useExamCockpit(
     [attempt, saveAndEmit],
   );
 
+  const isTimerPaused = !attempt.isUntimed && attempt.timer.status === 'paused';
+
   const selectChoice = useCallback(
     (choice: ChoiceLetter) => {
+      if (isTimerPaused) return;
       updateQuestion(safeIndex, (q) => ({
         ...q,
         selectedChoice: q.selectedChoice === choice ? null : choice,
@@ -89,10 +91,11 @@ export function useExamCockpit(
               : 'answered',
       }));
     },
-    [safeIndex, updateQuestion],
+    [isTimerPaused, safeIndex, updateQuestion],
   );
 
   const toggleFlag = useCallback(() => {
+    if (isTimerPaused) return;
     updateQuestion(safeIndex, (q) => {
       if (q.interactionState === 'flagged') {
         return {
@@ -102,24 +105,26 @@ export function useExamCockpit(
       }
       return { ...q, interactionState: 'flagged' };
     });
-  }, [safeIndex, updateQuestion]);
+  }, [isTimerPaused, safeIndex, updateQuestion]);
 
   const clearFlag = useCallback(
     (index: number) => {
+      if (isTimerPaused) return;
       updateQuestion(index, (q) => ({
         ...q,
         interactionState: q.selectedChoice ? 'reviewed' : 'unseen',
       }));
     },
-    [updateQuestion],
+    [isTimerPaused, updateQuestion],
   );
 
   const toggleGuess = useCallback(() => {
+    if (isTimerPaused) return;
     updateQuestion(safeIndex, (q) => ({
       ...q,
       confidence: q.confidence === 'guess' ? 'confident' : 'guess',
     }));
-  }, [safeIndex, updateQuestion]);
+  }, [isTimerPaused, safeIndex, updateQuestion]);
 
   const togglePause = useCallback(() => {
     if (attempt.isUntimed) return;
@@ -171,10 +176,17 @@ export function useExamCockpit(
       !attempt.isUntimed && pausedOrExpired.status === 'running'
         ? pauseTimer(pausedOrExpired, current)
         : pausedOrExpired;
+    // Automatically mark unanswered questions as blank so only answered ones need grading.
+    const nextQuestions = attempt.questions.map((q) =>
+      q.selectedChoice === null && q.outcome === undefined
+        ? { ...q, outcome: 'blank' as const }
+        : q,
+    );
     saveAndEmit({
       ...attempt,
       status: 'grading',
       timer: finalizedTimer,
+      questions: nextQuestions,
     });
   }, [attempt, container, saveAndEmit]);
 
@@ -189,6 +201,17 @@ export function useExamCockpit(
 
       const key = event.key;
       const upper = key.toUpperCase();
+      if (key === ' ') {
+        if (!attempt.isUntimed) {
+          event.preventDefault();
+          togglePause();
+        }
+        return;
+      }
+      // Keep answers and navigation locked while a timed test is paused.
+      if (isTimerPaused) {
+        return;
+      }
       if (upper === 'A' || upper === 'B' || upper === 'C' || upper === 'D' || upper === 'E') {
         event.preventDefault();
         selectChoice(upper as ChoiceLetter);
@@ -204,11 +227,6 @@ export function useExamCockpit(
       } else if (key === 'ArrowRight') {
         event.preventDefault();
         moveNext();
-      } else if (key === ' ') {
-        if (!attempt.isUntimed) {
-          event.preventDefault();
-          togglePause();
-        }
       }
     };
 
@@ -217,6 +235,7 @@ export function useExamCockpit(
   }, [
     attempt.isUntimed,
     attempt.status,
+    isTimerPaused,
     moveNext,
     movePrev,
     selectChoice,

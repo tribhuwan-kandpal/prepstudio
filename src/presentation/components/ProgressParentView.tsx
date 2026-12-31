@@ -1,14 +1,27 @@
 import { useState } from 'react';
-import { Award, CheckCircle2, Circle, MessageSquare, Users } from 'lucide-react';
+import { Award, CheckCircle2, Circle, Eye, MessageSquare, Users } from 'lucide-react';
+import type { ExamAttempt } from '../../domain/types/attempt';
 import { useApp } from '../context/AppContext';
+import { AttemptReviewModal } from './AttemptReviewModal';
+
+const ATTEMPT_MODE_LABEL: Record<ExamAttempt['mode'], string> = {
+  strict_mock: 'Full Mock',
+  baseline_sample: 'Baseline',
+  pacing_sprint: 'Pacing Sprint',
+  speed_pass: 'Speed Pass',
+  accuracy_sprint: 'Accuracy Sprint',
+  taper_warmup: 'Warmup',
+  free_practice: 'Practice',
+};
 
 export function ProgressParentView() {
   const { view } = useApp();
   const [parentView, setParentView] = useState(false);
+  const [reviewAttempt, setReviewAttempt] = useState<ExamAttempt | null>(null);
 
-  const completedMocks = view.progress.attempts
-    .filter((a) => a.packId === view.pack.id && a.status === 'completed' && a.mode === 'strict_mock')
-    .sort((a, b) => (b.completedDate ?? '').localeCompare(a.completedDate ?? ''));
+  const completedAttempts = view.progress.attempts
+    .filter((a) => a.packId === view.pack.id && a.status === 'completed')
+    .sort((a, b) => (b.completedAt ?? b.completedDate ?? '').localeCompare(a.completedAt ?? a.completedDate ?? ''));
 
   const { rhythm, milestones, parentSummary, pack } = view;
 
@@ -129,40 +142,57 @@ export function ProgressParentView() {
             ))}
           </section>
 
-          {/* Mock History */}
+          {/* Completed Tests & Practice History */}
           <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Completed Full Timed Mocks ({completedMocks.length})
+                Completed Tests &amp; Practice Sets ({completedAttempts.length})
               </h2>
               <span className="text-[11px] text-slate-500 tabular-nums-mono">
                 Rhythm: {rhythm.activeDays}/{rhythm.windowDays} days
               </span>
             </div>
 
-            {completedMocks.length === 0 ? (
+            {completedAttempts.length === 0 ? (
               <p className="p-5 text-xs text-slate-500 dark:text-slate-400">
-                No full timed mocks completed yet. Start with the untimed baseline sample on the
-                Today tab.
+                No completed tests yet. Start with the untimed baseline sample on the Today tab.
               </p>
             ) : (
               <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                {completedMocks.map((m) => (
+                {completedAttempts.map((m) => (
                   <div
                     key={m.id}
                     className="px-4 py-3 flex items-center justify-between gap-3 text-xs"
                   >
-                    <div>
-                      <p className="font-medium text-slate-900 dark:text-slate-100">{m.title}</p>
-                      <p className="text-[11px] text-slate-500 tabular-nums-mono">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-medium text-slate-900 dark:text-slate-100">{m.title}</p>
+                        <span className="rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:text-slate-300">
+                          {ATTEMPT_MODE_LABEL[m.mode]}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 tabular-nums-mono mt-0.5">
                         {m.completedDate ?? '-'}
                         {m.zeroBlanks ? ' · Zero blanks' : ''}
                         {m.usedTwoPassFlagging ? ' · Two-pass flagged' : ''}
+                        {!m.isUntimed && (m.timer.pauseCount ?? 0) > 0
+                          ? ` · Paused ${m.timer.pauseCount}x`
+                          : ''}
                       </p>
                     </div>
-                    <span className="tabular-nums-mono text-base font-semibold">
-                      {m.score ?? 0}/{m.maxScore ?? pack.totalQuestions}
-                    </span>
+                    <div className="flex items-center gap-3 shrink-0">
+                      <span className="tabular-nums-mono text-base font-semibold">
+                        {m.score ?? 0}/{m.maxScore ?? m.questions.length}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setReviewAttempt(m)}
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-[11px] font-medium hover:bg-slate-50 dark:hover:bg-slate-800"
+                      >
+                        <Eye className="h-3 w-3" />
+                        View Answers
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -211,6 +241,11 @@ export function ProgressParentView() {
           </section>
         </div>
       )}
+
+      <AttemptReviewModal
+        attempt={reviewAttempt}
+        onClose={() => setReviewAttempt(null)}
+      />
     </div>
   );
 }

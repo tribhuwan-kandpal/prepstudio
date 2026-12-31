@@ -26,6 +26,7 @@ export interface TimerState {
   readonly pausedAtMs: number | null;
   readonly endedAtMs: number | null;
   readonly status: TimerStatus;
+  readonly pauseCount?: number;
 }
 
 export interface AttemptQuestion {

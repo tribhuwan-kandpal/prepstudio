@@ -7,10 +7,12 @@ import {
   Flag,
   HelpCircle,
   Lock,
+  LogOut,
   Pause,
   Play,
   SkipForward,
   Timer,
+  Trash2,
 } from 'lucide-react';
 import { CHOICE_LETTERS } from '../../domain/constants/rules';
 import { formatDurationMs } from '../../domain/utils/dateUtils';
@@ -22,14 +24,19 @@ import { GradingView } from './GradingView';
 function ActiveCockpit({
   attempt,
   onUpdateAttempt,
+  onPauseAndExit,
+  onDiscardDraft,
   onFinish,
 }: {
   attempt: ExamAttempt;
   onUpdateAttempt: (next: ExamAttempt) => void;
+  onPauseAndExit: () => void;
+  onDiscardDraft: () => void;
   onFinish: () => void;
 }) {
   const { view } = useApp();
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
 
   const cockpit = useExamCockpit(attempt, view.pack.pacingCues, onUpdateAttempt);
   const { currentQuestion } = cockpit;
@@ -128,18 +135,27 @@ function ActiveCockpit({
             </span>
             <span>{cockpit.flaggedCount} flagged</span>
             <span>{cockpit.guessCount} guess</span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 dark:bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-emerald-300">
+              <CheckCircle2 className="h-3 w-3" />
+              Saved locally
+            </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
-          {!attempt.isUntimed && (
+        <div className="flex items-center gap-2 flex-wrap">
+          {attempt.isUntimed ? (
+            <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
+              <Timer className="h-3.5 w-3.5 text-slate-400" />
+              Untimed
+            </span>
+          ) : (
             <>
               <div
                 className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 tabular-nums-mono text-lg font-semibold ${
                   isExpired
                     ? 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/30 dark:text-amber-300'
                     : isPaused
-                      ? 'border-slate-300 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                      ? 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/30 dark:text-amber-300'
                       : 'border-slate-200 bg-slate-50 text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100'
                 }`}
               >
@@ -154,14 +170,32 @@ function ActiveCockpit({
                 className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
                   isExpired
                     ? 'border-slate-200 dark:border-slate-800 text-slate-400 cursor-not-allowed'
-                    : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
+                    : isPaused
+                      ? 'border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-700'
+                      : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800'
                 }`}
               >
                 {isPaused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
                 {isExpired ? 'Expired' : isPaused ? 'Resume' : 'Pause'}
               </button>
+
+              {(attempt.timer.pauseCount ?? 0) > 0 && (
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 tabular-nums-mono">
+                  Paused {attempt.timer.pauseCount}x
+                </span>
+              )}
             </>
           )}
+
+          <button
+            type="button"
+            onClick={onPauseAndExit}
+            title="Saves your progress and pauses the timer if running"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            Save &amp; Leave
+          </button>
 
           <button
             type="button"
@@ -174,8 +208,26 @@ function ActiveCockpit({
         </div>
       </div>
 
+      {/* Paused Overlay Banner */}
+      {isPaused && (
+        <div className="rounded-xl border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-950/30 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <p className="text-xs font-medium text-amber-900 dark:text-amber-200">
+            Timer paused. Your answers are saved. Take your break and click Resume when you are
+            ready.
+          </p>
+          <button
+            type="button"
+            onClick={cockpit.togglePause}
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white px-3.5 py-1.5 text-xs font-medium shrink-0"
+          >
+            <Play className="h-3.5 w-3.5" />
+            Resume Timer
+          </button>
+        </div>
+      )}
+
       {/* Calm Pacing Cue Banner */}
-      {cockpit.pacingCue && (
+      {!isPaused && cockpit.pacingCue && (
         <div className="rounded-lg border border-indigo-200/80 dark:border-indigo-500/30 bg-indigo-50/60 dark:bg-indigo-950/25 px-3.5 py-2 text-xs text-indigo-900 dark:text-indigo-200">
           {cockpit.pacingCue}
         </div>
@@ -218,11 +270,14 @@ function ActiveCockpit({
                   <button
                     key={letter}
                     type="button"
+                    disabled={isPaused}
                     onClick={() => cockpit.selectChoice(letter)}
                     className={`h-14 rounded-lg border text-base font-semibold tabular-nums-mono transition-colors ${
-                      selected
-                        ? 'border-indigo-600 bg-indigo-600 text-white dark:border-indigo-400 dark:bg-indigo-500'
-                        : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-500'
+                      isPaused
+                        ? 'opacity-50 cursor-not-allowed border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 text-slate-500'
+                        : selected
+                          ? 'border-indigo-600 bg-indigo-600 text-white dark:border-indigo-400 dark:bg-indigo-500'
+                          : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-500'
                     }`}
                   >
                     {letter}
@@ -235,8 +290,9 @@ function ActiveCockpit({
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
+                disabled={isPaused}
                 onClick={cockpit.toggleFlag}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-lg border py-2 text-xs font-medium transition-colors ${
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg border py-2 text-xs font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
                   currentQuestion.interactionState === 'flagged'
                     ? 'border-amber-500 bg-amber-50 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
                     : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
@@ -250,8 +306,9 @@ function ActiveCockpit({
 
               <button
                 type="button"
+                disabled={isPaused}
                 onClick={cockpit.toggleGuess}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-lg border py-2 text-xs font-medium transition-colors ${
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg border py-2 text-xs font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
                   currentQuestion.confidence === 'guess'
                     ? 'border-indigo-500 bg-indigo-50 text-indigo-800 dark:bg-indigo-500/20 dark:text-indigo-300'
                     : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
@@ -385,7 +442,7 @@ function ActiveCockpit({
             </div>
           )}
 
-          {currentQuestion.interactionState === 'flagged' && (
+          {currentQuestion.interactionState === 'flagged' && !isPaused && (
             <div className="flex justify-end">
               <button
                 type="button"
@@ -398,6 +455,56 @@ function ActiveCockpit({
           )}
         </section>
       </div>
+
+      {/* Discard Draft Footer Link */}
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={() => setConfirmDiscardOpen(true)}
+          className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
+        >
+          <Trash2 className="h-3 w-3" />
+          Discard unfinished draft
+        </button>
+      </div>
+
+      {/* Confirm Discard Modal */}
+      {confirmDiscardOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-xs p-4"
+          onClick={() => setConfirmDiscardOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-sm font-semibold">Discard this unfinished draft?</h3>
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              This removes the saved answers for <strong>{attempt.title}</strong>. Completed tests
+              are never affected.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDiscardOpen(false)}
+                className="rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs font-medium"
+              >
+                Keep Draft
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmDiscardOpen(false);
+                  onDiscardDraft();
+                }}
+                className="rounded-lg bg-rose-600 hover:bg-rose-700 text-white px-3.5 py-1.5 text-xs font-medium"
+              >
+                Discard Draft
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Pre-Submit Completeness Check Modal */}
       {confirmSubmitOpen && (
@@ -450,18 +557,37 @@ function ActiveCockpit({
 }
 
 export function ExamCockpitView() {
-  const { view, activeAttempt, setActiveAttemptState, launchExam, setActiveTab } = useApp();
+  const {
+    view,
+    activeAttempt,
+    saveActiveAttempt,
+    pauseAndExitAttempt,
+    discardActiveAttempt,
+    launchExam,
+    setActiveTab,
+  } = useApp();
   const [selectedMockYear, setSelectedMockYear] = useState(view.pack.schedule.repairMockYear);
 
   if (activeAttempt) {
     return (
       <ActiveCockpit
         attempt={activeAttempt}
-        onUpdateAttempt={(next) => setActiveAttemptState(next)}
-        onFinish={() => setActiveTab('today')}
+        onUpdateAttempt={saveActiveAttempt}
+        onPauseAndExit={pauseAndExitAttempt}
+        onDiscardDraft={discardActiveAttempt}
+        onFinish={() => setActiveTab('progress')}
       />
     );
   }
+
+  const completedFor = (mode: string, year: number) =>
+    view.progress.attempts.find(
+      (a) =>
+        a.packId === view.pack.id &&
+        a.status === 'completed' &&
+        a.mode === mode &&
+        a.year === year,
+    );
 
   const { schedule } = view.pack;
   const presets = [
@@ -589,15 +715,25 @@ export function ExamCockpitView() {
 
       {/* Preset Sprints */}
       <section className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        {presets.map((p) => (
+        {presets.map((p) => {
+          const done = completedFor(p.target.mode, p.target.year);
+          return (
           <div
             key={p.title}
             className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-col justify-between gap-3"
           >
             <div className="space-y-1.5">
-              <span className="inline-block rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:text-slate-300">
-                {p.badge}
-              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="inline-block rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[10px] font-medium text-slate-600 dark:text-slate-300">
+                  {p.badge}
+                </span>
+                {done && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 dark:bg-emerald-500/20 px-2 py-0.5 text-[10px] font-medium text-emerald-800 dark:text-emerald-300 tabular-nums-mono">
+                    <CheckCircle2 className="h-3 w-3" />
+                    Done ({done.score ?? 0}/{done.maxScore ?? done.questions.length})
+                  </span>
+                )}
+              </div>
               <h3 className="text-sm font-semibold">{p.title}</h3>
               <p className="text-xs text-slate-600 dark:text-slate-400">{p.desc}</p>
             </div>
@@ -610,7 +746,8 @@ export function ExamCockpitView() {
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>
-        ))}
+          );
+        })}
       </section>
     </div>
   );

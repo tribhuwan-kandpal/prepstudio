@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from 'react';
 import { createAppContainer, type AppContainer } from '../../app/container';
 import type { TodayViewModel } from '../../application/GetTodayViewUseCase';
-import { createTimer, startTimer } from '../../domain/services/ExamTimer';
+import { createTimer, pauseTimer, startTimer } from '../../domain/services/ExamTimer';
 import type { AttemptQuestion, ExamAttempt } from '../../domain/types/attempt';
 import type { MissionLaunchTarget } from '../../domain/types/mission';
 import type { UserSettings } from '../../domain/types/settings';
@@ -35,7 +35,9 @@ interface AppContextValue {
   readonly overrideRestDayForToday: () => void;
   readonly launchExam: (target: MissionLaunchTarget) => void;
   readonly activeAttempt: ExamAttempt | null;
-  readonly setActiveAttemptState: (attempt: ExamAttempt | null) => void;
+  readonly saveActiveAttempt: (attempt: ExamAttempt) => void;
+  readonly pauseAndExitAttempt: () => void;
+  readonly discardActiveAttempt: () => void;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -120,8 +122,60 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setActiveTab('vault');
   }, []);
 
+  const saveActiveAttempt = useCallback(
+    (next: ExamAttempt) => {
+      const saved = container.completeAttempt.saveDraft(next);
+      setActiveAttempt(saved.status === 'completed' ? null : saved);
+      setView(container.getTodayView.execute(overrideRestDay));
+    },
+    [container, overrideRestDay],
+  );
+
+  const pauseAndExitAttempt = useCallback(() => {
+    if (activeAttempt && !activeAttempt.isUntimed && activeAttempt.status === 'in_progress') {
+      const paused = pauseTimer(activeAttempt.timer, container.clock.nowMs());
+      if (paused.status !== activeAttempt.timer.status) {
+        const next: ExamAttempt = { ...activeAttempt, timer: paused };
+        container.completeAttempt.saveDraft(next);
+        setActiveAttempt(next);
+      }
+    }
+    setView(container.getTodayView.execute(overrideRestDay));
+    setActiveTab('today');
+  }, [activeAttempt, container, overrideRestDay]);
+
+  const discardActiveAttempt = useCallback(() => {
+    if (!activeAttempt) {
+      return;
+    }
+    container.completeAttempt.discardDraft(activeAttempt.id);
+    const nextView = container.getTodayView.execute(overrideRestDay);
+    setView(nextView);
+    setActiveAttempt(nextView.activeAttempt);
+  }, [activeAttempt, container, overrideRestDay]);
+
   const launchExam = useCallback(
     (target: MissionLaunchTarget) => {
+      // Never wipe or hide an unfinished attempt when clicking a start button again.
+      const existingProgress = container.progressRepo.load();
+      const matchingDraft = existingProgress.attempts.find(
+        (a) =>
+          a.packId === view.pack.id &&
+          a.status !== 'completed' &&
+          a.year === target.year &&
+          a.mode === target.mode,
+      );
+      const anyUnfinished = existingProgress.attempts.find(
+        (a) => a.packId === view.pack.id && a.status !== 'completed',
+      );
+      const toResume = matchingDraft ?? anyUnfinished;
+      if (toResume) {
+        setActiveAttempt(toResume);
+        setView(container.getTodayView.execute(overrideRestDay));
+        setActiveTab('cockpit');
+        return;
+      }
+
       const questionNumbers = buildQuestionNumbers(target);
       const isUntimed =
         target.mode === 'baseline_sample' ||
@@ -187,7 +241,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     overrideRestDayForToday,
     launchExam,
     activeAttempt,
-    setActiveAttemptState: setActiveAttempt,
+    saveActiveAttempt,
+    pauseAndExitAttempt,
+    discardActiveAttempt,
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

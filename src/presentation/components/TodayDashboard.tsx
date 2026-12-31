@@ -99,13 +99,24 @@ export function TodayDashboard() {
       {activeAttempt && (
         <div className="rounded-xl border border-indigo-200 dark:border-indigo-500/40 bg-indigo-50/70 dark:bg-indigo-950/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-0.5">
-            <p className="text-xs font-semibold text-indigo-800 dark:text-indigo-300">
-              {activeAttempt.status === 'grading'
-                ? 'Attempt waiting to be graded'
-                : 'Attempt in progress'}
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-xs font-semibold text-indigo-800 dark:text-indigo-300">
+                {activeAttempt.status === 'grading'
+                  ? 'Saved draft waiting to be graded'
+                  : 'Test in progress · Saved locally'}
+              </p>
+              {!activeAttempt.isUntimed && activeAttempt.timer.status === 'paused' && (
+                <span className="rounded-full bg-amber-100 dark:bg-amber-500/20 px-2 py-0.5 text-[10px] font-medium text-amber-800 dark:text-amber-300">
+                  Paused
+                </span>
+              )}
+            </div>
             <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
-              {activeAttempt.title}
+              {activeAttempt.title}{' '}
+              <span className="tabular-nums-mono text-xs text-slate-500 dark:text-slate-400">
+                ({activeAttempt.questions.filter((q) => q.selectedChoice !== null).length} of{' '}
+                {activeAttempt.questions.length} answered)
+              </span>
             </p>
           </div>
           <button
@@ -114,7 +125,7 @@ export function TodayDashboard() {
             className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 text-xs font-medium transition-colors shrink-0"
           >
             <Play className="h-3.5 w-3.5" />
-            {activeAttempt.status === 'grading' ? 'Open Grading' : 'Resume Cockpit'}
+            {activeAttempt.status === 'grading' ? 'Open Grading' : 'Resume Test'}
           </button>
         </div>
       )}
@@ -133,7 +144,23 @@ export function TodayDashboard() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          {missionPlan.items.map((item, idx) => (
+          {missionPlan.items.map((item, idx) => {
+            const matchingDraft =
+              item.launchTarget &&
+              activeAttempt &&
+              activeAttempt.year === item.launchTarget.year &&
+              activeAttempt.mode === item.launchTarget.mode
+                ? activeAttempt
+                : null;
+            const draftAnswered = matchingDraft
+              ? matchingDraft.questions.filter((q) => q.selectedChoice !== null).length
+              : 0;
+            const buttonLabel = matchingDraft
+              ? matchingDraft.status === 'grading'
+                ? 'Continue Grading'
+                : `Resume (${draftAnswered}/${matchingDraft.questions.length} answered)`
+              : item.actionLabel;
+            return (
             <article
               key={item.id}
               className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 flex flex-col justify-between gap-4 shadow-xs"
@@ -189,13 +216,14 @@ export function TodayDashboard() {
                     onClick={() => handleMissionAction(item)}
                     className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 py-2 text-xs font-medium hover:bg-slate-800 dark:hover:bg-white transition-colors"
                   >
-                    {item.actionLabel}
+                    {buttonLabel}
                     <ArrowRight className="h-3.5 w-3.5" />
                   </button>
                 )}
               </div>
             </article>
-          ))}
+            );
+          })}
         </div>
 
         {missionPlan.isRestDay && (
