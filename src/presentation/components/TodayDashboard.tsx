@@ -9,6 +9,7 @@ import {
   Sparkles,
   Target,
 } from 'lucide-react';
+import { findMatchingUnfinishedDraft } from '../../domain/services/AttemptManager';
 import type { MissionItem } from '../../domain/types/mission';
 import { useApp } from '../context/AppContext';
 
@@ -18,13 +19,14 @@ export function TodayDashboard() {
     updateSettings,
     overrideRestDayForToday,
     launchExam,
+    openDraft,
     openVaultTab,
     setFormulaCardOpen,
-    setActiveTab,
   } = useApp();
 
   const [preflightChecked, setPreflightChecked] = useState<Record<string, boolean>>({});
-  const { missionPlan, weakSpots, rhythm, activeAttempt, pack } = view;
+  const { missionPlan, weakSpots, rhythm, unfinishedDrafts, pack } = view;
+  const topDraft = unfinishedDrafts[0] ?? null;
 
   const handleMissionAction = (item: MissionItem) => {
     if (item.actionType === 'launch_exam' && item.launchTarget) {
@@ -96,36 +98,41 @@ export function TodayDashboard() {
       </section>
 
       {/* Active Session Resume Banner */}
-      {activeAttempt && (
+      {topDraft && (
         <div className="rounded-xl border border-indigo-200 dark:border-indigo-500/40 bg-indigo-50/70 dark:bg-indigo-950/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-0.5">
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-xs font-semibold text-indigo-800 dark:text-indigo-300">
-                {activeAttempt.status === 'grading'
+                {topDraft.status === 'grading'
                   ? 'Saved draft waiting to be graded'
                   : 'Test in progress · Saved locally'}
               </p>
-              {!activeAttempt.isUntimed && activeAttempt.timer.status === 'paused' && (
+              {!topDraft.isUntimed && topDraft.timer.status === 'paused' && (
                 <span className="rounded-full bg-amber-100 dark:bg-amber-500/20 px-2 py-0.5 text-[10px] font-medium text-amber-800 dark:text-amber-300">
                   Paused
                 </span>
               )}
+              {unfinishedDrafts.length > 1 && (
+                <span className="rounded-full bg-slate-200 dark:bg-slate-800 px-2 py-0.5 text-[10px] font-medium text-slate-700 dark:text-slate-300">
+                  +{unfinishedDrafts.length - 1} more draft
+                </span>
+              )}
             </div>
             <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
-              {activeAttempt.title}{' '}
+              {topDraft.title}{' '}
               <span className="tabular-nums-mono text-xs text-slate-500 dark:text-slate-400">
-                ({activeAttempt.questions.filter((q) => q.selectedChoice !== null).length} of{' '}
-                {activeAttempt.questions.length} answered)
+                ({topDraft.questions.filter((q) => q.selectedChoice !== null).length} of{' '}
+                {topDraft.questions.length} answered)
               </span>
             </p>
           </div>
           <button
             type="button"
-            onClick={() => setActiveTab('cockpit')}
+            onClick={() => openDraft(topDraft.id)}
             className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 text-xs font-medium transition-colors shrink-0"
           >
             <Play className="h-3.5 w-3.5" />
-            {activeAttempt.status === 'grading' ? 'Open Grading' : 'Resume Test'}
+            {topDraft.status === 'grading' ? 'Open Grading' : 'Resume Test'}
           </button>
         </div>
       )}
@@ -145,13 +152,9 @@ export function TodayDashboard() {
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           {missionPlan.items.map((item, idx) => {
-            const matchingDraft =
-              item.launchTarget &&
-              activeAttempt &&
-              activeAttempt.year === item.launchTarget.year &&
-              activeAttempt.mode === item.launchTarget.mode
-                ? activeAttempt
-                : null;
+            const matchingDraft = item.launchTarget
+              ? findMatchingUnfinishedDraft(unfinishedDrafts, pack.id, item.launchTarget)
+              : null;
             const draftAnswered = matchingDraft
               ? matchingDraft.questions.filter((q) => q.selectedChoice !== null).length
               : 0;

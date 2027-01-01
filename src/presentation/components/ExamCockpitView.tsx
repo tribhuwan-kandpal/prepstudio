@@ -560,13 +560,17 @@ export function ExamCockpitView() {
   const {
     view,
     activeAttempt,
+    unfinishedDrafts,
+    openDraft,
     saveActiveAttempt,
     pauseAndExitAttempt,
+    discardDraftById,
     discardActiveAttempt,
     launchExam,
     setActiveTab,
   } = useApp();
   const [selectedMockYear, setSelectedMockYear] = useState(view.pack.schedule.repairMockYear);
+  const [draftToDiscard, setDraftToDiscard] = useState<ExamAttempt | null>(null);
 
   if (activeAttempt) {
     return (
@@ -667,6 +671,70 @@ export function ExamCockpitView() {
         </p>
       </div>
 
+      {/* Saved Drafts In Progress (non-blocking) */}
+      {unfinishedDrafts.length > 0 && (
+        <section className="rounded-xl border border-indigo-200 dark:border-indigo-500/40 bg-indigo-50/60 dark:bg-indigo-950/25 p-4 space-y-3">
+          <div className="space-y-0.5">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-indigo-800 dark:text-indigo-300">
+              Saved Drafts In Progress ({unfinishedDrafts.length})
+            </h2>
+            <p className="text-[11px] text-slate-600 dark:text-slate-400">
+              Resume any saved draft below, or start a fresh 25-question mock or drill underneath.
+            </p>
+          </div>
+          <div className="space-y-2">
+            {unfinishedDrafts.map((draft) => {
+              const ansCount = draft.questions.filter((q) => q.selectedChoice !== null).length;
+              return (
+                <div
+                  key={draft.id}
+                  className="rounded-lg border border-indigo-200/80 dark:border-indigo-500/30 bg-white dark:bg-slate-900 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                        {draft.title}
+                      </p>
+                      {!draft.isUntimed && draft.timer.status === 'paused' && (
+                        <span className="rounded-full bg-amber-100 dark:bg-amber-500/20 px-2 py-0.5 text-[10px] font-medium text-amber-800 dark:text-amber-300">
+                          Paused
+                        </span>
+                      )}
+                      {draft.status === 'grading' && (
+                        <span className="rounded-full bg-indigo-100 dark:bg-indigo-500/20 px-2 py-0.5 text-[10px] font-medium text-indigo-800 dark:text-indigo-300">
+                          Ready to Grade
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums-mono mt-0.5">
+                      {ansCount} of {draft.questions.length} answered · Saved locally
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openDraft(draft.id)}
+                      className="inline-flex items-center gap-1 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 text-xs font-medium"
+                    >
+                      <Play className="h-3 w-3" />
+                      {draft.status === 'grading' ? 'Open Grading' : 'Resume'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDraftToDiscard(draft)}
+                      className="inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-slate-700 px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      Discard
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Strict Full Timed Mock Launcher */}
       <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -749,6 +817,43 @@ export function ExamCockpitView() {
           );
         })}
       </section>
+
+      {draftToDiscard && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-xs p-4"
+          onClick={() => setDraftToDiscard(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-sm font-semibold">Discard this unfinished draft?</h3>
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              This removes the saved draft for <strong>{draftToDiscard.title}</strong>. Submitted
+              and graded tests are never affected.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDraftToDiscard(null)}
+                className="rounded-lg border border-slate-200 dark:border-slate-700 px-3 py-1.5 text-xs font-medium"
+              >
+                Keep Draft
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  discardDraftById(draftToDiscard.id);
+                  setDraftToDiscard(null);
+                }}
+                className="rounded-lg bg-rose-600 hover:bg-rose-700 text-white px-3.5 py-1.5 text-xs font-medium"
+              >
+                Discard Draft
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

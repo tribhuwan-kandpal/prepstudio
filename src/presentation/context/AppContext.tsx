@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from 'react';
 import { createAppContainer, type AppContainer } from '../../app/container';
 import type { TodayViewModel } from '../../application/GetTodayViewUseCase';
+import { findMatchingUnfinishedDraft } from '../../domain/services/AttemptManager';
 import { createTimer, pauseTimer, startTimer } from '../../domain/services/ExamTimer';
 import type { AttemptQuestion, ExamAttempt } from '../../domain/types/attempt';
 import type { MissionLaunchTarget } from '../../domain/types/mission';
@@ -34,10 +35,38 @@ interface AppContextValue {
   readonly updateSettings: (patch: Partial<UserSettings>) => void;
   readonly overrideRestDayForToday: () => void;
   readonly launchExam: (target: MissionLaunchTarget) => void;
+  readonly openDraft: (attemptId: string) => void;
+  readonly unfinishedDrafts: readonly ExamAttempt[];
   readonly activeAttempt: ExamAttempt | null;
   readonly saveActiveAttempt: (attempt: ExamAttempt) => void;
   readonly pauseAndExitAttempt: () => void;
+  readonly discardDraftById: (attemptId: string) => void;
   readonly discardActiveAttempt: () => void;
+}
+
+const OPEN_ATTEMPT_SESSION_KEY = 'prepstudio:v1:openAttemptId';
+
+function readOpenAttemptId(): string | null {
+  try {
+    return typeof sessionStorage !== 'undefined'
+      ? sessionStorage.getItem(OPEN_ATTEMPT_SESSION_KEY)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeOpenAttemptId(id: string | null): void {
+  try {
+    if (typeof sessionStorage === 'undefined') return;
+    if (id === null) {
+      sessionStorage.removeItem(OPEN_ATTEMPT_SESSION_KEY);
+    } else {
+      sessionStorage.setItem(OPEN_ATTEMPT_SESSION_KEY, id);
+    }
+  } catch {
+    // ignore storage errors
+  }
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -61,8 +90,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [vaultSubTab, setVaultSubTab] = useState<VaultSubTab>('due');
   const [formulaCardOpen, setFormulaCardOpenState] = useState(false);
   const [mistakeModalTarget, setMistakeModalTarget] = useState<MistakeModalTarget | null>(null);
-  const [activeAttempt, setActiveAttempt] = useState<ExamAttempt | null>(
-    () => view.activeAttempt,
+  const [openAttemptId, setOpenAttemptIdState] = useState<string | null>(() => {
+    const saved = readOpenAttemptId();
+    if (saved && view.unfinishedDrafts.some((d) => d.id === saved)) {
+      return saved;
+    }
+    return null;
+  });
+
+  const setOpenAttemptId = useCallback((id: string | null) => {
+    writeOpenAttemptId(id);
+    setOpenAttemptIdState(id);
+  }, []);
+
+  const activeAttempt = useMemo(
+    () =>
+      openAttemptId
+        ? view.unfinishedDrafts.find((a) => a.id === openAttemptId) ?? null
+        : null,
+    [openAttemptId, view.unfinishedDrafts],
   );
 
   const isStrictMockActive = Boolean(
@@ -90,8 +136,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(() => {
     const nextView = container.getTodayView.execute(overrideRestDay);
     setView(nextView);
-    setActiveAttempt(nextView.activeAttempt);
-  }, [container, overrideRestDay]);
+    if (
+      openAttemptId &&
+      !nextView.unfinishedDrafts.some((d) => d.id === openAttemptId)
+    ) {
+      setOpenAttemptId(null);
+    }
+  }, [container, openAttemptId, overrideRestDay, setOpenAttemptId]);
 
   const updateSettings = useCallback(
     (patch: Partial<UserSettings>) => {
@@ -122,13 +173,30 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setActiveTab('vault');
   }, []);
 
+  const openDraft = useCallback(
+    (attemptId: string) => {
+      const nextView = container.getTodayView.execute(overrideRestDay);
+      setView(nextView);
+      if (nextView.unfinishedDrafts.some((d) => d.id === attemptId)) {
+        setOpenAttemptId(attemptId);
+        setActiveTab('cockpit');
+      }
+    },
+    [container, overrideRestDay, setOpenAttemptId],
+  );
+
   const saveActiveAttempt = useCallback(
     (next: ExamAttempt) => {
       const saved = container.completeAttempt.saveDraft(next);
-      setActiveAttempt(saved.status === 'completed' ? null : saved);
-      setView(container.getTodayView.execute(overrideRestDay));
+      const nextView = container.getTodayView.execute(overrideRestDay);
+      setView(nextView);
+      if (saved.status === 'completed') {
+        setOpenAttemptId(null);
+      } else {
+        setOpenAttemptId(saved.id);
+      }
     },
-    [container, overrideRestDay],
+    [container, overrideRestDay, setOpenAttemptId],
   );
 
   const pauseAndExitAttempt = useCallback(() => {
@@ -137,41 +205,43 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (paused.status !== activeAttempt.timer.status) {
         const next: ExamAttempt = { ...activeAttempt, timer: paused };
         container.completeAttempt.saveDraft(next);
-        setActiveAttempt(next);
       }
     }
+    setOpenAttemptId(null);
     setView(container.getTodayView.execute(overrideRestDay));
     setActiveTab('today');
-  }, [activeAttempt, container, overrideRestDay]);
+  }, [activeAttempt, container, overrideRestDay, setOpenAttemptId]);
+
+  const discardDraftById = useCallback(
+    (attemptId: string) => {
+      container.completeAttempt.discardDraft(attemptId);
+      if (openAttemptId === attemptId) {
+        setOpenAttemptId(null);
+      }
+      setView(container.getTodayView.execute(overrideRestDay));
+    },
+    [container, openAttemptId, overrideRestDay, setOpenAttemptId],
+  );
 
   const discardActiveAttempt = useCallback(() => {
     if (!activeAttempt) {
       return;
     }
-    container.completeAttempt.discardDraft(activeAttempt.id);
-    const nextView = container.getTodayView.execute(overrideRestDay);
-    setView(nextView);
-    setActiveAttempt(nextView.activeAttempt);
-  }, [activeAttempt, container, overrideRestDay]);
+    discardDraftById(activeAttempt.id);
+  }, [activeAttempt, discardDraftById]);
 
   const launchExam = useCallback(
     (target: MissionLaunchTarget) => {
-      // Never wipe or hide an unfinished attempt when clicking a start button again.
-      const existingProgress = container.progressRepo.load();
-      const matchingDraft = existingProgress.attempts.find(
-        (a) =>
-          a.packId === view.pack.id &&
-          a.status !== 'completed' &&
-          a.year === target.year &&
-          a.mode === target.mode,
+      // Refresh first so stale v1 drafts are pruned and unfinished 18-Q baselines are extended.
+      const freshView = container.getTodayView.execute(overrideRestDay);
+      const matchingDraft = findMatchingUnfinishedDraft(
+        freshView.unfinishedDrafts,
+        freshView.pack.id,
+        target,
       );
-      const anyUnfinished = existingProgress.attempts.find(
-        (a) => a.packId === view.pack.id && a.status !== 'completed',
-      );
-      const toResume = matchingDraft ?? anyUnfinished;
-      if (toResume) {
-        setActiveAttempt(toResume);
-        setView(container.getTodayView.execute(overrideRestDay));
+      if (matchingDraft) {
+        setView(freshView);
+        setOpenAttemptId(matchingDraft.id);
         setActiveTab('cockpit');
         return;
       }
@@ -182,7 +252,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         target.mode === 'taper_warmup' ||
         target.mode === 'free_practice';
       const durationMinutes =
-        target.durationMinutes ?? view.pack.defaultDurationMinutes;
+        target.durationMinutes ?? freshView.pack.defaultDurationMinutes;
       const baseTimer = createTimer(isUntimed ? 0 : durationMinutes * 60 * 1000);
       const timer = isUntimed ? baseTimer : startTimer(baseTimer, container.clock.nowMs());
 
@@ -195,7 +265,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
       const attempt: ExamAttempt = {
         id: container.idGenerator.nextId(),
-        packId: view.pack.id,
+        packId: freshView.pack.id,
         year: target.year,
         mode: target.mode,
         status: 'in_progress',
@@ -208,11 +278,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       };
 
       container.completeAttempt.saveDraft(attempt);
-      setActiveAttempt(attempt);
-      setView(container.getTodayView.execute(overrideRestDay));
+      const updatedView = container.getTodayView.execute(overrideRestDay);
+      setView(updatedView);
+      setOpenAttemptId(attempt.id);
       setActiveTab('cockpit');
     },
-    [container, overrideRestDay, view.pack.defaultDurationMinutes, view.pack.id],
+    [container, overrideRestDay, setOpenAttemptId],
   );
 
   const openMistakeLogger = useCallback((target: MistakeModalTarget) => {
@@ -240,9 +311,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     updateSettings,
     overrideRestDayForToday,
     launchExam,
+    openDraft,
+    unfinishedDrafts: view.unfinishedDrafts,
     activeAttempt,
     saveActiveAttempt,
     pauseAndExitAttempt,
+    discardDraftById,
     discardActiveAttempt,
   };
 

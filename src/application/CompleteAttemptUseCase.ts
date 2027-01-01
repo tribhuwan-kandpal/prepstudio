@@ -1,6 +1,7 @@
 import type { IClock } from '../domain/ports/IClock';
 import type { IIdGenerator } from '../domain/ports/IIdGenerator';
 import type { IProgressRepository } from '../domain/ports/IProgressRepository';
+import { pruneStaleDrafts } from '../domain/services/AttemptManager';
 import { completeTimer } from '../domain/services/ExamTimer';
 import type { ExamAttempt } from '../domain/types/attempt';
 
@@ -89,10 +90,11 @@ export class CompleteAttemptUseCase {
     };
 
     const existingIdx = progress.attempts.findIndex((a) => a.id === completed.id);
-    const nextAttempts =
+    const rawNextAttempts =
       existingIdx === -1
         ? [completed, ...progress.attempts]
         : progress.attempts.map((a, i) => (i === existingIdx ? completed : a));
+    const nextAttempts = pruneStaleDrafts(rawNextAttempts);
 
     this.progressRepo.save({
       ...progress,

@@ -1,5 +1,10 @@
 import type { IClock } from '../domain/ports/IClock';
 import type { IProgressRepository } from '../domain/ports/IProgressRepository';
+import {
+  extendUnfinishedBaselineIfNeeded,
+  getUnfinishedDrafts,
+  pruneStaleDrafts,
+} from '../domain/services/AttemptManager';
 import { planToday } from '../domain/services/MissionPlanner';
 import {
   buildParentSummary,
@@ -37,6 +42,7 @@ export interface TodayViewModel {
   readonly rhythm: WeeklyRhythm;
   readonly milestones: readonly ProcessMilestone[];
   readonly parentSummary: ParentSummary;
+  readonly unfinishedDrafts: readonly ExamAttempt[];
   readonly activeAttempt: ExamAttempt | null;
 }
 
@@ -52,7 +58,27 @@ export class GetTodayViewUseCase {
     const today = this.clock.todayIso();
     const settings = this.saveSettingsUseCase.getOrDefault();
     const pack = this.packRegistry.getPack(settings.activePackId);
-    const progress = this.progressRepo.load();
+    const loadedProgress = this.progressRepo.load();
+
+    // Clean orphaned v1 drafts and extend unfinished 18-Q baseline drafts to 25 Qs.
+    // Completed attempts, Vault items, mistakes, and activity logs are never modified.
+    const pruned = pruneStaleDrafts(loadedProgress.attempts);
+    let normalizedChanged = pruned.length !== loadedProgress.attempts.length;
+    const normalizedAttempts = pruned.map((attempt) => {
+      const upgraded = extendUnfinishedBaselineIfNeeded(attempt, pack);
+      if (upgraded !== attempt) {
+        normalizedChanged = true;
+      }
+      return upgraded;
+    });
+
+    const progress: ProgressData = normalizedChanged
+      ? { ...loadedProgress, attempts: normalizedAttempts }
+      : loadedProgress;
+
+    if (normalizedChanged) {
+      this.progressRepo.save(progress);
+    }
 
     const missionPlan = planToday({
       today,
@@ -87,10 +113,7 @@ export class GetTodayViewUseCase {
       restDays: settings.restDays,
     });
 
-    const activeAttempt =
-      progress.attempts.find(
-        (a) => a.packId === pack.id && a.status !== 'completed',
-      ) ?? null;
+    const unfinishedDrafts = getUnfinishedDrafts(progress.attempts, pack.id);
 
     return {
       today,
@@ -104,7 +127,8 @@ export class GetTodayViewUseCase {
       rhythm,
       milestones,
       parentSummary,
-      activeAttempt,
+      unfinishedDrafts,
+      activeAttempt: unfinishedDrafts[0] ?? null,
     };
   }
 }

@@ -30,11 +30,14 @@ export function Layout({ children }: { children: ReactNode }) {
     setFormulaCardOpen,
     isStrictMockActive,
     activeAttempt,
+    unfinishedDrafts,
+    openDraft,
     updateSettings,
   } = useApp();
 
-  const answeredInActive = activeAttempt
-    ? activeAttempt.questions.filter((q) => q.selectedChoice !== null).length
+  const pillDraft = activeAttempt ?? unfinishedDrafts[0] ?? null;
+  const answeredInActive = pillDraft
+    ? pillDraft.questions.filter((q) => q.selectedChoice !== null).length
     : 0;
 
   const { daysRemaining } = view.missionPlan;
@@ -81,17 +84,17 @@ export function Layout({ children }: { children: ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2">
-            {activeAttempt && activeTab !== 'cockpit' && (
+            {pillDraft && activeTab !== 'cockpit' && (
               <button
                 type="button"
-                onClick={() => setActiveTab('cockpit')}
+                onClick={() => openDraft(pillDraft.id)}
                 className="inline-flex items-center gap-1.5 rounded-md border border-indigo-200 dark:border-indigo-500/40 bg-indigo-50 dark:bg-indigo-950/40 px-2.5 py-1.5 text-xs font-medium text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition-colors whitespace-nowrap"
               >
                 <Timer className="h-3.5 w-3.5" />
                 <span className="tabular-nums-mono">
-                  {activeAttempt.status === 'grading'
+                  {pillDraft.status === 'grading'
                     ? 'Finish Grading'
-                    : `Resume (${answeredInActive}/${activeAttempt.questions.length})`}
+                    : `Resume (${answeredInActive}/${pillDraft.questions.length})`}
                 </span>
               </button>
             )}
@@ -171,7 +174,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-6">{children}</main>
 
       <footer className="border-t border-slate-200 dark:border-slate-800 py-4 text-center text-[11px] text-slate-500 dark:text-slate-400">
-        Local-first · Zero accounts, zero tracking · External links open only when clicked.
+        PrepStudio v1.3 · Local-first · Zero accounts, zero tracking · External links open only when clicked.
       </footer>
     </div>
   );
